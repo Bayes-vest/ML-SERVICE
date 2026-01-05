@@ -1,0 +1,437 @@
+# BayesVest ML Service - Complete Codebase Walkthrough for Beginners
+
+This is a **complete beginner-friendly breakdown** of every file, folder, and concept in the BayesVest ML Service codebase.
+
+---
+
+## 🎯 What is This Project?
+
+**BayesVest ML Service** is a **Python-based Machine Learning API** that:
+1. **Predicts stock prices** using Facebook's Prophet algorithm
+2. **Provides investment recommendations** (buy/sell/hold) tailored to your risk tolerance
+3. **Analyzes technical indicators** (RSI, MACD, Moving Averages, etc.)
+
+Think of it as a smart assistant that looks at stock history and tells you what might happen next.
+
+---
+
+## 📁 Project Structure Overview
+
+```
+ml-service/
+├── 📄 main.py                    # The "front door" - starts everything
+├── 📄 requirements.txt           # List of Python packages needed
+├── 📄 .env.example               # Template for secrets/configuration
+├── 📄 .env                       # Your actual secrets (don't share!)
+├── 📄 README.md                  # How to use this project
+├── 📄 PROJECT_OVERVIEW.md        # High-level explanation
+├── 📄 SETUP.md                   # Step-by-step setup guide
+├── 📄 MONGODB_SETUP.md           # Database setup instructions
+├── 📄 NODEJS_INTEGRATION.md      # How to connect from Node.js
+├── 📂 app/                       # All the actual code lives here
+│   ├── 📂 api/                   # HTTP endpoints (routes)
+│   ├── 📂 core/                  # Settings and logging
+│   ├── 📂 db/                    # Database connection
+│   ├── 📂 models/                # Data structures for MongoDB
+│   ├── 📂 schemas/               # Data structures for API requests/responses
+│   ├── 📂 services/              # The "brains" - ML and business logic
+│   └── 📂 utils/                 # Helper tools (caching, scheduling)
+└── 📂 venv/                      # Python virtual environment (auto-generated)
+```
+
+---
+
+## 🔑 Root Level Files Explained
+
+### [main.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/main.py)
+**What it does:** This is the **entry point** - like pressing the "ON" button.
+
+**Key concepts for beginners:**
+- Uses **FastAPI** - a modern Python framework for building APIs
+- Connects to **MongoDB** (database) and **Redis** (cache) when starting
+- Sets up **CORS** (allows web browsers to call this API)
+- Defines the base URL routes (`/`, `/health`, `/predictions`)
+
+```python
+# When you run: python main.py
+# This creates a web server at http://localhost:8000
+```
+
+### [requirements.txt](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/requirements.txt)
+**What it does:** Lists all the Python libraries the project needs.
+
+**Key packages:**
+| Package | Purpose |
+|---------|---------|
+| `fastapi` | Web framework for the API |
+| `prophet` | Facebook's time-series prediction algorithm |
+| `beanie` | MongoDB ODM (like an ORM but for MongoDB) |
+| [redis](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/core/config.py#102-108) | Caching for fast responses |
+| `pandas` | Data manipulation |
+| `numpy` | Math operations |
+
+### [.env.example](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/.env.example)
+**What it does:** Template showing what configuration values you need.
+
+**Important settings:**
+- `ALPHA_VANTAGE_API_KEY` - Your key to get stock data (free from alphavantage.co)
+- `DATABASE_URL` - MongoDB connection string
+- `REDIS_HOST/PORT` - Cache server location
+- `NIGERIAN_STOCKS` / `US_STOCKS` - Which stocks to track
+- `RISK_PROFILES` - Rules for each risk level (conservative → aggressive)
+
+---
+
+## 📂 The `app/` Folder - Where the Magic Happens
+
+### 📂 `app/api/` - HTTP Endpoints (Routes)
+
+This folder contains the "doors" where requests come in.
+
+#### [predictions.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/api/predictions.py)
+**What it does:** Handles all stock prediction requests.
+
+**Endpoints:**
+| Endpoint | Method | What it does |
+|----------|--------|--------------|
+| `/predictions/predict` | POST | Get prediction for ONE stock |
+| `/predictions/batch` | POST | Get predictions for MULTIPLE stocks |
+| `/predictions/stocks` | GET | List all available stocks |
+| `/predictions/cache/clear` | DELETE | Clear cached predictions |
+
+**Beginner tip:** When you call `/predictions/predict` with a stock symbol like "AAPL", this file:
+1. Checks if we already have a cached prediction
+2. If not, calls the prediction engine to generate one
+3. Saves it to the database
+4. Returns the prediction + recommendation
+
+#### [health.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/api/health.py)
+**What it does:** Simple endpoint to check if the service is working.
+
+**Endpoints:**
+| Endpoint | What it returns |
+|----------|-----------------|
+| `/health` | Status of MongoDB, Redis, and API |
+| `/ping` | Just says "pong" (alive check) |
+
+---
+
+### 📂 `app/core/` - Configuration & Logging
+
+#### [config.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/core/config.py)
+**What it does:** Loads all settings from the [.env](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/.env) file.
+
+**Key concepts:**
+- Uses **Pydantic Settings** - automatically reads environment variables
+- Converts strings like `"AAPL,MSFT,GOOGL"` into proper Python lists
+- Provides a global `settings` object used everywhere
+
+```python
+# Example usage anywhere in the code:
+from app.core.config import settings
+print(settings.ALPHA_VANTAGE_API_KEY)  # Gets your API key
+```
+
+#### [logging.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/core/logging.py)
+**What it does:** Sets up how the app writes logs (helpful for debugging).
+
+Uses **Loguru** - a fancy logging library that writes to:
+- Console (what you see in terminal)
+- Log files (saved to `logs/bayesvest.log`)
+
+---
+
+### 📂 `app/db/` - Database Connection
+
+#### [session.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/db/session.py)
+**What it does:** Manages the MongoDB connection.
+
+**Key concepts:**
+- Uses **Motor** - async MongoDB driver (non-blocking)
+- Uses **Beanie** - ODM that lets you work with Python objects instead of raw queries
+- [init_db()](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/db/session.py#58-61) - connects and sets up all document models
+- [close_db()](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/db/session.py#49-55) - disconnects cleanly when app shuts down
+
+---
+
+### 📂 `app/models/` - Database Schemas
+
+#### [database.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/models/database.py)
+**What it does:** Defines the **structure of data** stored in MongoDB.
+
+**Think of these like blueprints:**
+
+| Model | What it stores | Example fields |
+|-------|----------------|----------------|
+| [StockData](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/models/database.py#26-48) | Historical prices | symbol, date, open, high, low, close, volume |
+| [Prediction](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/models/database.py#50-87) | ML predictions | predicted_price, direction, confidence |
+| [Recommendation](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/models/database.py#89-123) | Buy/sell advice | action (buy/hold/sell), reasoning, position_size |
+| [ModelMetadata](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/models/database.py#125-157) | Training info | accuracy scores, training dates |
+| [APILog](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/models/database.py#159-176) | API call history | for rate limiting & monitoring |
+
+**Beginner tip:** Each model creates a **collection** in MongoDB (like a table in SQL).
+
+---
+
+### 📂 `app/schemas/` - API Data Contracts
+
+#### [predictions.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/schemas/predictions.py)
+**What it does:** Defines what data comes IN (requests) and goes OUT (responses).
+
+**Key schemas:**
+
+**Requests (what you send):**
+```python
+PredictionRequest:
+    symbol: "AAPL"              # Which stock
+    risk_profile: "moderate"    # Your risk tolerance
+    investment_horizon_days: 30 # How far ahead to predict
+```
+
+**Responses (what you get back):**
+```python
+PredictionResponse:
+    symbol: "AAPL"
+    current_price: {...}        # Today's price data
+    indicators: {...}           # RSI, moving averages, etc.
+    prediction: {...}           # Predicted price + confidence
+    recommendation: {...}       # Buy/sell/hold advice
+```
+
+**Enums (predefined options):**
+- [RiskProfile](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/schemas/predictions.py#17-23): conservative, moderate, aggressive, very_aggressive
+- [RecommendationType](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/schemas/predictions.py#25-32): strong_buy, buy, hold, sell, strong_sell
+- [DirectionType](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/schemas/predictions.py#34-39): up, down, neutral
+
+---
+
+### 📂 `app/services/` - The "Brains" 🧠
+
+This is where the **actual intelligence** lives.
+
+#### [alpha_vantage.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/alpha_vantage.py)
+**What it does:** Fetches real stock data from Alpha Vantage API.
+
+**Key features:**
+1. **Rate Limiter** - Prevents hitting API limits (5 calls/minute, 500/day)
+2. **Caching** - Saves responses to avoid duplicate calls
+3. **Methods:**
+   - [get_daily_data()](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/alpha_vantage.py#124-165) - Historical prices
+   - [get_quote()](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/alpha_vantage.py#166-200) - Latest price
+   - [get_company_overview()](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/alpha_vantage.py#201-229) - Company info
+
+**Beginner tip:** Alpha Vantage is a free stock data provider. You need an API key.
+
+#### [prediction_engine.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/prediction_engine.py)
+**What it does:** Uses **Prophet** to predict future stock prices.
+
+**The prediction pipeline:**
+```
+1. prepare_data()    → Get historical prices from MongoDB
+2. train_model()     → Train Prophet on past data
+3. predict_price()   → Generate 30-day forecast
+4. calculate_direction_confidence() → Determine if going up/down
+5. evaluate_model_accuracy() → Test how good the model is
+```
+
+**What is Prophet?**
+Prophet is Facebook's ML algorithm for time-series forecasting. It's good at:
+- Finding patterns in historical data
+- Handling holidays and seasonality
+- Providing confidence intervals (upper/lower bounds)
+
+#### [recommendation_engine.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/recommendation_engine.py)
+**What it does:** Takes predictions and converts them to **actionable advice**.
+
+**Decision logic:**
+
+```
+IF confidence is too low → HOLD
+IF volatility exceeds your risk threshold → HOLD or SELL
+IF expected return > 5% AND going UP → BUY
+IF expected return > 5% AND high confidence → STRONG BUY
+IF expected return < -5% AND going DOWN → SELL
+Otherwise → HOLD
+```
+
+**Risk Profiles:**
+
+| Profile | Max Risk | Max Position | Min Confidence |
+|---------|----------|--------------|----------------|
+| Conservative | 15% volatility | 10% of portfolio | 70% |
+| Moderate | 25% volatility | 15% of portfolio | 60% |
+| Aggressive | 40% volatility | 25% of portfolio | 50% |
+| Very Aggressive | 60% volatility | 35% of portfolio | 45% |
+
+#### [technical_analysis.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/technical_analysis.py)
+**What it does:** Calculates **technical indicators** used by traders.
+
+**Indicators calculated:**
+
+| Indicator | What it measures |
+|-----------|------------------|
+| **RSI (Relative Strength Index)** | Is the stock overbought (>70) or oversold (<30)? |
+| **Moving Average 20/50** | Average price over last 20/50 days |
+| **Volatility** | How much the price swings |
+| **Momentum** | Is the trend accelerating? |
+| **MACD** | Trend direction and strength |
+| **Bollinger Bands** | Price range boundaries |
+| **Support/Resistance** | Price levels where stock tends to bounce |
+
+#### [data_fetcher.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/services/data_fetcher.py)
+**What it does:** **Batch operations** for updating data and generating predictions.
+
+**Two main jobs:**
+1. `DataFetcher.update_all_stocks()` - Download latest prices for all 30 stocks
+2. `BatchPredictionService.generate_all_predictions()` - Run predictions for all stocks × all risk profiles
+
+These run on a schedule (see scheduler.py).
+
+---
+
+### 📂 `app/utils/` - Helper Utilities
+
+#### [cache.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/utils/cache.py)
+**What it does:** Manages **Redis caching** for fast responses.
+
+**Why caching?**
+- Predictions take 2-5 seconds to generate
+- With caching, repeat requests take <50ms
+- Saves API calls to Alpha Vantage
+
+**Cache TTL (Time To Live):**
+- Predictions: 24 hours
+- Stock data: 1 hour
+- Quotes: 5 minutes
+
+#### [scheduler.py](file:///c:/Users/USER/Downloads/bayesvest-ml-service-mongodb/bayesvest/ml-service/app/utils/scheduler.py)
+**What it does:** Runs automated jobs at scheduled times.
+
+**Scheduled jobs:**
+| Time | Job | Purpose |
+|------|-----|---------|
+| 01:00 | Data Update | Fetch latest stock prices |
+| 02:00 | Batch Predictions | Pre-generate all predictions |
+
+Uses **APScheduler** library.
+
+---
+
+## 🔄 How Data Flows Through the System
+
+### When you request a prediction:
+
+```mermaid
+graph TD
+    A[User Request] --> B[FastAPI Endpoint]
+    B --> C{Check Cache}
+    C -->|Hit| D[Return Cached]
+    C -->|Miss| E[Fetch Historical Data]
+    E --> F[Calculate Indicators]
+    F --> G[Train Prophet Model]
+    G --> H[Make Prediction]
+    H --> I[Generate Recommendation]
+    I --> J[Save to MongoDB]
+    J --> K[Cache in Redis]
+    K --> L[Return Response]
+```
+
+---
+
+## 🛠️ Technologies Used
+
+| Technology | Purpose | Why it's used |
+|------------|---------|---------------|
+| **FastAPI** | Web framework | Fast, modern, auto-generates docs |
+| **Prophet** | ML predictions | Good for time-series, handles seasonality |
+| **MongoDB** | Database | Flexible schema, good for varied data |
+| **Beanie** | MongoDB ODM | Work with Python objects, not raw queries |
+| **Redis** | Caching | In-memory = super fast |
+| **Pandas** | Data manipulation | Industry standard for data science |
+| **NumPy** | Math operations | Fast numerical computing |
+| **Pydantic** | Data validation | Ensures data is correct format |
+| **APScheduler** | Task scheduling | Run jobs at specific times |
+| **Loguru** | Logging | Easy, pretty logging |
+| **aiohttp** | HTTP client | Async API calls |
+
+---
+
+## 📊 API Quick Reference
+
+### Get a Prediction
+```bash
+POST http://localhost:8000/predictions/predict
+{
+  "symbol": "AAPL",
+  "risk_profile": "moderate",
+  "investment_horizon_days": 30
+}
+```
+
+### List Available Stocks
+```bash
+GET http://localhost:8000/predictions/stocks?market=all
+```
+
+### Health Check
+```bash
+GET http://localhost:8000/health
+```
+
+### View API Documentation
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+---
+
+## 🚀 How to Run This Project
+
+1. **Install Python 3.9+**
+2. **Create virtual environment:**
+   ```bash
+   python -m venv venv
+   venv\Scripts\activate  # Windows
+   ```
+3. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+4. **Set up .env file** (copy from .env.example)
+5. **Start MongoDB and Redis**
+6. **Run the server:**
+   ```bash
+   python main.py
+   ```
+7. **Visit** http://localhost:8000/docs
+
+---
+
+## ⚠️ Important Notes
+
+1. **This predicts, it doesn't guarantee** - Stock predictions are educated guesses
+2. **Alpha Vantage has limits** - 5 calls/minute, 500 calls/day on free tier
+3. **Past performance ≠ future results** - Classic investment disclaimer
+4. **Not financial advice** - Educational/experimental purposes only
+
+---
+
+## 📚 Summary
+
+| Folder | Purpose |
+|--------|---------|
+| `app/api/` | HTTP endpoints (routes) |
+| `app/core/` | Configuration & logging |
+| `app/db/` | Database connection |
+| `app/models/` | MongoDB document schemas |
+| `app/schemas/` | API request/response shapes |
+| `app/services/` | Business logic & ML |
+| `app/utils/` | Helpers (cache, scheduler) |
+
+This project is a great example of a **production-ready ML microservice** with:
+- ✅ Clean architecture (separation of concerns)
+- ✅ Async/await (non-blocking operations)
+- ✅ Caching (performance)
+- ✅ Rate limiting (respects API limits)
+- ✅ Scheduled jobs (automation)
+- ✅ Comprehensive logging (debugging)
+- ✅ API documentation (auto-generated)
