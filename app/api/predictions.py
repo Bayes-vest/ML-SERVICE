@@ -43,32 +43,53 @@ async def get_prediction(request: PredictionRequest):
     try:
         symbol = request.symbol.upper()
         
-        # Check cache first
-        cached_prediction = await cache.get_prediction(symbol, request.risk_profile.value)
-        if cached_prediction:
-            app_logger.info(f"Serving cached prediction for {symbol}")
-            return cached_prediction
-        
-        # Generate new prediction
-        prediction_data = await prediction_engine.generate_prediction(
-            symbol=symbol,
-            horizon_days=request.investment_horizon_days
-        )
+        # Check cache first for Prophet data
+        prediction_data = await cache.get_prophet_prediction(symbol)
+        prediction_id = None
         
         if not prediction_data:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Unable to generate prediction for {symbol}. Insufficient data."
+            # Generate new prediction
+            prediction_data = await prediction_engine.generate_prediction(
+                symbol=symbol,
+                horizon_days=request.investment_horizon_days
             )
+            
+            if not prediction_data:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Unable to generate prediction for {symbol}. Insufficient data."
+                )
+            
+            # Save prediction to database
+            prediction_id = await prediction_engine.save_prediction(prediction_data)
+            
+            # Cache the Prophet data
+            cache_data = prediction_data.copy()
+            if 'prediction_date' in cache_data and hasattr(cache_data['prediction_date'], 'isoformat'):
+                cache_data['prediction_date'] = cache_data['prediction_date'].isoformat()
+            if 'target_date' in cache_data and hasattr(cache_data['target_date'], 'isoformat'):
+                cache_data['target_date'] = cache_data['target_date'].isoformat()
+            await cache.set_prophet_prediction(symbol, cache_data)
+        else:
+            app_logger.info(f"Serving cached Prophet data for {symbol}")
+            # Restore datetime objects
+            if 'prediction_date' in prediction_data and isinstance(prediction_data['prediction_date'], str):
+                prediction_data['prediction_date'] = datetime.fromisoformat(prediction_data['prediction_date'])
+            if 'target_date' in prediction_data and isinstance(prediction_data['target_date'], str):
+                prediction_data['target_date'] = datetime.fromisoformat(prediction_data['target_date'])
         
-        # Save prediction to database
-        prediction_id = await prediction_engine.save_prediction(prediction_data)
-        
-        # Generate recommendation
+        # Generate recommendation dynamically (FAST, 0.002s execution)
         recommendation_data = recommendation_engine.generate_recommendation(
             prediction_data=prediction_data,
             risk_profile=request.risk_profile,
-            db=None  # Not needed for MongoDB
+            db=None,  # Not needed for MongoDB
+            persona={
+                "age_range": request.age_range,
+                "salary_range": request.salary_range,
+                "income_sources": request.income_sources,
+                "wealth_bracket": request.wealth_bracket,
+                "risk_ability": request.risk_ability
+            }
         )
         
         # Save recommendation
@@ -129,13 +150,6 @@ async def get_prediction(request: PredictionRequest):
             last_updated=datetime.utcnow()
         )
         
-        # Cache the response
-        await cache.set_prediction(
-            symbol,
-            request.risk_profile.value,
-            response.dict()
-        )
-        
         return response
         
     except HTTPException:
@@ -163,7 +177,12 @@ async def get_batch_predictions(request: BatchPredictionRequest):
             try:
                 pred_request = PredictionRequest(
                     symbol=symbol,
-                    risk_profile=request.risk_profile
+                    risk_profile=request.risk_profile,
+                    age_range=request.age_range,
+                    salary_range=request.salary_range,
+                    income_sources=request.income_sources,
+                    wealth_bracket=request.wealth_bracket,
+                    risk_ability=request.risk_ability
                 )
                 prediction = await get_prediction(pred_request)
                 predictions.append(prediction)

@@ -37,7 +37,8 @@ class RecommendationEngine:
         self,
         prediction_data: Dict,
         risk_profile: RiskProfile,
-        db = None  # Not used for MongoDB but kept for compatibility
+        db=None,  # Not used for MongoDB but kept for compatibility
+        persona: Dict = None
     ) -> Dict:
         """
         Generate investment recommendation based on prediction and risk profile
@@ -46,10 +47,13 @@ class RecommendationEngine:
             prediction_data: Prediction dictionary from prediction engine
             risk_profile: User's risk profile
             db: Database session (not used with MongoDB)
+            persona: Deep profiling factors like age, salary, etc.
         
         Returns:
             Recommendation dictionary
         """
+        if persona is None:
+            persona = {}
         try:
             # Get risk parameters
             risk_params = self.get_risk_parameters(risk_profile)
@@ -103,7 +107,8 @@ class RecommendationEngine:
                 expected_return=expected_return,
                 bayesian_confidence=bayesian_conf,
                 factors=factors,
-                symbol=symbol
+                symbol=symbol,
+                persona=persona
             )
             
             recommendation = {
@@ -317,7 +322,8 @@ class RecommendationEngine:
         expected_return: float,
         bayesian_confidence: float,
         factors: Dict,
-        symbol: str
+        symbol: str,
+        persona: Dict = None
     ) -> Dict:
         """
         Generate beginner-friendly explanation for users without trading experience
@@ -343,7 +349,7 @@ class RecommendationEngine:
                 "emoji": "⏸️",
                 "title": "HOLD - Wait and see",
                 "simple": f"Our AI isn't sure about {symbol} right now.",
-                "what_it_means": "The signals are mixed. If you own it, keep it. If you don't, maybe wait."
+                "what_it_means": "The signals are mixed. Wait to see where the market moves before making any big decisions."
             },
             RecommendationType.SELL: {
                 "emoji": "🟠",
@@ -413,13 +419,19 @@ class RecommendationEngine:
                 "🔍 Explore other investment options"
             ]
         
-        # Risk warning based on confidence
-        if bayesian_confidence < 0.4:
-            risk_warning = "⚠️ Note: This is our AI's first prediction for this stock, so it's still learning. Take this advice with a grain of salt!"
-        elif factors.get('volatility', 0) > 0.3:
-            risk_warning = "⚠️ Note: This stock has been jumping around a lot recently (high volatility). It's riskier than normal."
-        else:
-            risk_warning = "📝 Remember: No prediction is 100% accurate. Only invest money you can afford to lose."
+        
+        # Deep Personalization Additions
+        if persona:
+            age = persona.get('age_range', '').lower()
+            salary = persona.get('salary_range', '').lower()
+            risk_ability = persona.get('risk_ability', '').lower()
+            
+            # Adjust advice based on age/salary
+            if '18-24' in age or 'student' in age:
+                size_text += " (Since you're young, even small amounts compound massively over time!)."
+            
+            if 'conservative' in risk_ability or 'scared' in risk_ability:
+                risk_warning = f"⚠️ As someone who mapped their risk ability as {risk_ability}, remember this can go down as well. Start very small if you proceed."
         
         return {
             "emoji": action_info["emoji"],
@@ -432,7 +444,7 @@ class RecommendationEngine:
             "money_advice": size_text,
             "next_steps": next_steps,
             "risk_warning": risk_warning,
-            "disclaimer": "🚨 This is NOT financial advice. This is an AI learning tool. Always do your own research!"
+            "disclaimer": "🚨 This is NOT financial advice. This is an AI learning tool. always do your own research!"
         }
 
     

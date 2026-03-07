@@ -3,6 +3,7 @@ Stock prediction engine using Prophet and statistical analysis (MongoDB version)
 """
 import pandas as pd
 import numpy as np
+import asyncio
 from datetime import datetime, timedelta
 from typing import Dict, Tuple, Optional
 from prophet import Prophet
@@ -189,13 +190,13 @@ class PredictionEngine:
             # Calculate technical indicators
             indicators = self.tech_analysis.calculate_all_indicators(df)
             
-            # Train model
-            model = self.train_model(df)
+            # Train model (offloaded to thread to prevent blocking the event loop)
+            model = await asyncio.to_thread(self.train_model, df)
             if model is None:
                 return None
             
-            # Make prediction
-            forecast, pred_summary = self.predict_price(model, horizon_days)
+            # Make prediction (offloaded to thread)
+            forecast, pred_summary = await asyncio.to_thread(self.predict_price, model, horizon_days)
             
             # Get current price
             current_price = float(df['y'].iloc[-1])

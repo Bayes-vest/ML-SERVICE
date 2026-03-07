@@ -45,6 +45,13 @@ class PredictionRequest(BaseModel):
     risk_profile: RiskProfile = Field(..., description="User's risk profile")
     investment_horizon_days: int = Field(default=30, ge=1, le=365, description="Investment horizon in days")
     
+    # Deep Persona Fields for Beginner Explanations
+    age_range: Optional[str] = None
+    salary_range: Optional[str] = None
+    income_sources: Optional[List[str]] = None
+    wealth_bracket: Optional[str] = None
+    risk_ability: Optional[str] = None
+    
     @validator('symbol')
     def validate_symbol(cls, v):
         return v.upper().strip()
@@ -55,6 +62,13 @@ class BatchPredictionRequest(BaseModel):
     symbols: List[str] = Field(..., description="List of stock symbols")
     market: Optional[MarketType] = Field(None, description="Filter by market")
     risk_profile: RiskProfile = Field(..., description="User's risk profile")
+    
+    # Deep Persona Fields for Beginner Explanations
+    age_range: Optional[str] = None
+    salary_range: Optional[str] = None
+    income_sources: Optional[List[str]] = None
+    wealth_bracket: Optional[str] = None
+    risk_ability: Optional[str] = None
 
 
 class StockListRequest(BaseModel):

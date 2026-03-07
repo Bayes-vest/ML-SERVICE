@@ -91,14 +91,14 @@ class RedisCache:
         parts = [str(arg) for arg in args]
         return f"{prefix}:{':'.join(parts)}"
     
-    async def get_prediction(self, symbol: str, risk_profile: str) -> Optional[dict]:
+    async def get_prophet_prediction(self, symbol: str) -> Optional[dict]:
         """Get cached prediction"""
-        key = self.get_cache_key("prediction", symbol, risk_profile)
+        key = self.get_cache_key("prophet_prediction", symbol)
         return await self.get(key)
     
-    async def set_prediction(self, symbol: str, risk_profile: str, data: dict) -> bool:
+    async def set_prophet_prediction(self, symbol: str, data: dict) -> bool:
         """Cache prediction"""
-        key = self.get_cache_key("prediction", symbol, risk_profile)
+        key = self.get_cache_key("prophet_prediction", symbol)
         return await self.set(key, data, settings.PREDICTION_CACHE_TTL)
     
     async def get_stock_data(self, symbol: str, date: str) -> Optional[dict]:
@@ -113,7 +113,7 @@ class RedisCache:
     
     async def clear_predictions(self) -> int:
         """Clear all prediction caches"""
-        return await self.clear_pattern("prediction:*")
+        return await self.clear_pattern("prophet_prediction:*")
     
     async def clear_stock_data(self, symbol: Optional[str] = None) -> int:
         """Clear stock data cache"""
